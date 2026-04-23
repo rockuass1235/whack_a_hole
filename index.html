@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打地鼠 — Whack-a-Mole</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* ========================================
+           Design Tokens
+           ======================================== */
+        :root {
+            /* Colors */
+            --sky-top: #87CEEB;
+            --sky-bottom: #E0F0FF;
+            --grass: #4CAF50;
+            --grass-dark: #388E3C;
+            --grass-light: #66BB6A;
+            --dirt: #8D6E63;
+            --dirt-dark: #5D4037;
+            --dirt-light: #A1887F;
+            --hole-shadow: #3E2723;
+            --mole-body: #6D4C41;
+            --mole-face: #8D6E63;
+            --mole-nose: #E91E63;
+            --mole-eye: #212121;
+            --mole-cheek: #FFAB91;
+            --accent: #FF6F00;
+            --accent-light: #FFA726;
+            --hit-flash: #FFEB3B;
+            --miss-flash: #F44336;
+            --text-primary: #1B5E20;
+            --text-light: #FFFFFF;
+            --card-bg: rgba(255, 255, 255, 0.92);
+            --card-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+
+            /* Spacing */
+            --space-xs: 4px;
+            --space-sm: 8px;
+            --space-md: 16px;
+            --space-lg: 24px;
+            --space-xl: 32px;
+            --space-2xl: 48px;
+
+            /* Radius */
+            --radius-sm: 8px;
+            --radius-md: 16px;
+            --radius-lg: 24px;
+            --radius-full: 9999px;
+
+            /* Typography */
+            --font-family: 'Plus Jakarta Sans', sans-serif;
+            --fs-xs: 0.75rem;
+            --fs-sm: 0.875rem;
+            --fs-md: 1rem;
+            --fs-lg: 1.25rem;
+            --fs-xl: 1.5rem;
+            --fs-2xl: 2rem;
+            --fs-3xl: 3rem;
+            --fs-4xl: 4rem;
+
+            /* Motion */
+            --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+            --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+            --duration-fast: 150ms;
+            --duration-normal: 300ms;
+            --duration-slow: 500ms;
+        }
+
+        /* ========================================
+           Reset & Base
+           ======================================== */
+        *, *::before, *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-family);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* ========================================
+           Scene (Sky + Grass)
+           ======================================== */
+        .scene {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 40%, var(--grass-light) 40.1%, var(--grass) 60%, var(--grass-dark) 100%);
+            position: relative;
+        }
+
+        /* Decorative clouds */
+        .cloud {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: var(--radius-full);
+            pointer-events: none;
+            animation: cloud-drift linear infinite;
+        }
+        .cloud::before, .cloud::after {
+            content: '';
+            position: absolute;
+            background: inherit;
+            border-radius: inherit;
+        }
+        .cloud-1 {
+            width: 120px; height: 40px;
+            top: 5%; left: -150px;
+            animation-duration: 35s;
+        }
+        .cloud-1::before { width: 50px; height: 50px; top: -25px; left: 20px; }
+        .cloud-1::after { width: 70px; height: 45px; top: -20px; left: 50px; }
+        .cloud-2 {
+            width: 100px; height: 35px;
+            top: 12%; left: -130px;
+            animation-duration: 45s;
+            animation-delay: 15s;
+            opacity: 0.6;
+        }
+        .cloud-2::before { width: 45px; height: 40px; top: -20px; left: 15px; }
+        .cloud-2::after { width: 55px; height: 35px; top: -15px; left: 40px; }
+        .cloud-3 {
+            width: 80px; height: 30px;
+            top: 3%; left: -100px;
+            animation-duration: 55s;
+            animation-delay: 25s;
+            opacity: 0.5;
+        }
+        .cloud-3::before { width: 35px; height: 35px; top: -18px; left: 10px; }
+        .cloud-3::after { width: 45px; height: 30px; top: -12px; left: 30px; }
+
+        @keyframes cloud-drift {
+            from { transform: translateX(0); }
+            to { transform: translateX(calc(100vw + 300px)); }
+        }
+
+        /* ========================================
+           HUD (Score, Timer, Combo)
+           ======================================== */
+        .hud {
+            display: flex;
+            align-items: center;
+            gap: var(--space-lg);
+            margin-top: var(--space-lg);
+            padding: var(--space-md) var(--space-xl);
+            background: var(--card-bg);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--card-shadow);
+            backdrop-filter: blur(12px);
+            z-index: 10;
+            transition: transform var(--duration-normal) var(--ease-smooth);
+        }
+
+        .hud-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 80px;
+        }
+
+        .hud-label {
+            font-size: var(--fs-xs);
+            font-weight: 600;
+            color: var(--grass-dark);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .hud-value {
+            font-size: var(--fs-2xl);
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1.2;
+            transition: transform var(--duration-fast) var(--ease-bounce);
+        }
+
+        .hud-value.bump {
+            transform: scale(1.3);
+        }
+
+        .hud-divider {
+            width: 2px;
+            height: 40px;
+            background: var(--grass-light);
+            border-radius: 1px;
+        }
+
+        .timer-warning {
+            color: var(--miss-flash) !important;
+            animation: pulse-warn 0.5s ease-in-out infinite alternate;
+        }
+
+        @keyframes pulse-warn {
+            from { opacity: 1; }
+            to { opacity: 0.5; }
+        }
+
+        /* ========================================
+           Game Grid
+           ======================================== */
+        .game-area {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 5;
+            padding: var(--space-md);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: var(--space-lg);
+            max-width: 480px;
+            width: 100%;
+        }
+
+        /* ========================================
+           Mole Hole
+           ======================================== */
+        .hole {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            min-width: 80px;
+            min-height: 80px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .hole-top {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            height: 60%;
+            z-index: 2;
+        }
+
+       /* Mole character - 預設完全隱藏在洞裡（不可見） */
+        .mole {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%) translateY(100%) scale(0);
+            opacity: 0;
+            width: 70%;
+            height: 85%;
+            pointer-events: none;
+        }
+
+        /* 地鼠從洞口冒出 - 平滑出現動畫 */
+        .mole.active {
+            transform: translateX(-50%) translateY(-65%) scale(1);
+            opacity: 1;
+            pointer-events: auto;
+            transition: transform 0.4s var(--ease-bounce), opacity 0.2s ease-out;
+        }
+
+        /* 被擊中 - 倒下效果 */
+        .mole.whacked {
+            transform: translateX(-50%) translateY(5%) scale(0.85) rotate(12deg);
+            opacity: 1;
+            transition: transform 0.15s ease-in;
+            pointer-events: none;
+        }
+
+        /* 躲回洞裡 - 快速消失 */
+        .mole.hiding {
+            transform: translateX(-50%) translateY(100%) scale(0);
+            opacity: 0;
+            transition: transform 0.25s ease-in, opacity 0.15s ease-in;
+            pointer-events: none;
+        }
+
+        /* Mole SVG body */
+        .mole-body {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Dirt mound (hole front) */
+        .hole-front {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            height: 40%;
+            z-index: 3;
+        }
+
+        /* Hit effect */
+        .hit-effect {
+            position: absolute;
+            top: -20%;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0;
+            font-size: var(--fs-xl);
+            font-weight: 800;
+            color: var(--accent);
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .hit-effect.show {
+            animation: hit-pop 0.6s var(--ease-smooth) forwards;
+        }
+
+        @keyframes hit-pop {
+            0% { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.5); }
+            50% { opacity: 1; transform: translateX(-50%) translateY(-30px) scale(1.2); }
+            100% { opacity: 0; transform: translateX(-50%) translateY(-60px) scale(0.8); }
+        }
+
+        /* Whack ripple */
+        .whack-ripple {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%) scale(0);
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,235,59,0.6) 0%, transparent 70%);
+            z-index: 9;
+            pointer-events: none;
+        }
+
+        .whack-ripple.show {
+            animation: ripple-out 0.4s ease-out forwards;
+        }
+
+        @keyframes ripple-out {
+            to { transform: translateX(-50%) scale(2.5); opacity: 0; }
+        }
+
+        /* ========================================
+           Overlays (Start / Game Over)
+           ======================================== */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(6px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--duration-slow) var(--ease-smooth);
+        }
+
+        .overlay.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .overlay-card {
+            background: var(--card-bg);
+            border-radius: var(--radius-lg);
+            padding: var(--space-2xl);
+            box-shadow: var(--card-shadow);
+            text-align: center;
+            max-width: 420px;
+            width: 90%;
+            transform: scale(0.9);
+            transition: transform var(--duration-slow) var(--ease-bounce);
+        }
+
+        .overlay.visible .overlay-card {
+            transform: scale(1);
+        }
+
+        .overlay-title {
+            font-size: var(--fs-3xl);
+            font-weight: 800;
+            color: var(--text-primary);
+            margin-bottom: var(--space-sm);
+        }
+
+        .overlay-subtitle {
+            font-size: var(--fs-md);
+            color: var(--grass-dark);
+            margin-bottom: var(--space-xl);
+            line-height: 1.6;
+        }
+
+        /* Stats grid (game over) */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: var(--space-md);
+            margin-bottom: var(--space-xl);
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, var(--grass-light), var(--grass));
+            border-radius: var(--radius-md);
+            padding: var(--space-md);
+            color: var(--text-light);
+        }
+
+        .stat-label {
+            font-size: var(--fs-xs);
+            font-weight: 600;
+            opacity: 0.85;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-value {
+            font-size: var(--fs-xl);
+            font-weight: 800;
+        }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-sm);
+            padding: var(--space-md) var(--space-xl);
+            font-family: var(--font-family);
+            font-size: var(--fs-lg);
+            font-weight: 700;
+            border: none;
+            border-radius: var(--radius-full);
+            cursor: pointer;
+            transition: all var(--duration-fast) var(--ease-smooth);
+            outline: none;
+        }
+
+        .btn:focus-visible {
+            box-shadow: 0 0 0 3px var(--accent-light);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), var(--accent-light));
+            color: var(--text-light);
+            box-shadow: 0 4px 16px rgba(255, 111, 0, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px) scale(1.03);
+            box-shadow: 0 6px 20px rgba(255, 111, 0, 0.5);
+        }
+
+        .btn-primary:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        /* Difficulty selector */
+        .difficulty-selector {
+            display: flex;
+            gap: var(--space-sm);
+            justify-content: center;
+            margin-bottom: var(--space-lg);
+        }
+
+        .diff-btn {
+            padding: var(--space-sm) var(--space-md);
+            font-family: var(--font-family);
+            font-size: var(--fs-sm);
+            font-weight: 600;
+            border: 2px solid var(--grass-light);
+            background: transparent;
+            border-radius: var(--radius-full);
+            color: var(--grass-dark);
+            cursor: pointer;
+            transition: all var(--duration-fast) var(--ease-smooth);
+        }
+
+        .diff-btn:hover {
+            background: var(--grass-light);
+            color: var(--text-light);
+        }
+
+        .diff-btn.selected {
+            background: var(--grass);
+            border-color: var(--grass);
+            color: var(--text-light);
+        }
+
+        /* ========================================
+           Hammer Cursor
+           ======================================== */
+        .game-area.playing {
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><text y="28" font-size="28">🔨</text></svg>') 8 8, pointer;
+        }
+
+        .game-area.playing .hole:active {
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><text y="28" font-size="28" transform="rotate(-30 16 16)">🔨</text></svg>') 8 8, pointer;
+        }
+
+        /* ========================================
+           Screen shake
+           ======================================== */
+        .scene.shake {
+            animation: screen-shake 0.3s ease-out;
+        }
+
+        @keyframes screen-shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-4px) translateY(2px); }
+            40% { transform: translateX(4px) translateY(-2px); }
+            60% { transform: translateX(-3px) translateY(1px); }
+            80% { transform: translateX(2px) translateY(-1px); }
+        }
+
+        /* ========================================
+           Combo indicator
+           ======================================== */
+        .combo-display {
+            position: fixed;
+            top: 50%;
+            right: 5%;
+            transform: translateY(-50%);
+            z-index: 20;
+            text-align: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--duration-normal) var(--ease-smooth);
+        }
+
+        .combo-display.show {
+            opacity: 1;
+        }
+
+        .combo-count {
+            font-size: var(--fs-4xl);
+            font-weight: 800;
+            color: var(--accent);
+            text-shadow: 0 3px 8px rgba(0,0,0,0.3);
+            line-height: 1;
+        }
+
+        .combo-label {
+            font-size: var(--fs-sm);
+            font-weight: 700;
+            color: var(--accent-light);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+        }
+
+        /* ========================================
+           Responsive
+           ======================================== */
+        @media (max-width: 520px) {
+            .hud {
+                gap: var(--space-md);
+                padding: var(--space-sm) var(--space-lg);
+            }
+            .hud-value {
+                font-size: var(--fs-xl);
+            }
+            .grid {
+                gap: var(--space-md);
+                max-width: 340px;
+            }
+            .overlay-title {
+                font-size: var(--fs-2xl);
+            }
+            .combo-display {
+                right: 2%;
+            }
+            .combo-count {
+                font-size: var(--fs-3xl);
+            }
+        }
+
+        @media (max-height: 600px) {
+            .hud {
+                margin-top: var(--space-sm);
+            }
+            .grid {
+                gap: var(--space-sm);
+                max-width: 300px;
+            }
+        }
+
+        /* Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="scene" id="scene">
+        <!-- Clouds -->
+        <div class="cloud cloud-1"></div>
+        <div class="cloud cloud-2"></div>
+        <div class="cloud cloud-3"></div>
+
+        <!-- HUD -->
+        <div class="hud" id="hud" style="opacity: 0;">
+            <div class="hud-item">
+                <span class="hud-label">分數</span>
+                <span class="hud-value" id="score">0</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-item">
+                <span class="hud-label">時間</span>
+                <span class="hud-value" id="timer">30</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-item">
+                <span class="hud-label">最高</span>
+                <span class="hud-value" id="best">0</span>
+            </div>
+        </div>
+
+        <!-- Game Area -->
+        <div class="game-area" id="gameArea">
+            <div class="grid" id="grid"></div>
+        </div>
+
+        <!-- Combo display -->
+        <div class="combo-display" id="comboDisplay">
+            <div class="combo-count" id="comboCount">0</div>
+            <div class="combo-label">Combo</div>
+        </div>
+
+        <!-- Start Overlay -->
+        <div class="overlay visible" id="startOverlay">
+            <div class="overlay-card">
+                <div class="overlay-title">打地鼠</div>
+                <div class="overlay-subtitle">
+                    地鼠從洞裡探出頭來，快用滑鼠敲牠們！<br>
+                    在時間內盡可能擊中更多地鼠。
+                </div>
+                <div class="difficulty-selector" id="diffSelector">
+                    <button class="diff-btn" data-diff="easy">簡單</button>
+                    <button class="diff-btn selected" data-diff="normal">普通</button>
+                    <button class="diff-btn" data-diff="hard">困難</button>
+                </div>
+                <button class="btn btn-primary" id="startBtn">開始遊戲</button>
+            </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div class="overlay" id="gameOverOverlay">
+            <div class="overlay-card">
+                <div class="overlay-title" id="resultTitle">時間到！</div>
+                <div class="stats-grid" id="statsGrid">
+                    <div class="stat-card">
+                        <div class="stat-label">最終分數</div>
+                        <div class="stat-value" id="finalScore">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">命中次數</div>
+                        <div class="stat-value" id="totalHits">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">最高連擊</div>
+                        <div class="stat-value" id="maxCombo">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">命中率</div>
+                        <div class="stat-value" id="accuracy">0%</div>
+                    </div>
+                </div>
+                <button class="btn btn-primary" id="restartBtn">再玩一次</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ========================================
+           Game State & Config
+           ======================================== */
+        const DIFFICULTY = {
+            easy:   { showTime: 1500, interval: 1200, maxActive: 1, gameDuration: 40 },
+            normal: { showTime: 1000, interval: 900,  maxActive: 2, gameDuration: 30 },
+            hard:   { showTime: 650,  interval: 600,  maxActive: 3, gameDuration: 25 }
+        };
+
+        let state = {
+            score: 0,
+            combo: 0,
+            maxCombo: 0,
+            hits: 0,
+            misses: 0,
+            totalClicks: 0,
+            timeLeft: 30,
+            difficulty: 'normal',
+            isPlaying: false,
+            bestScore: (function() {
+                try {
+                    var v = parseInt(localStorage.getItem('whack-best') || '0', 10);
+                    return isNaN(v) ? 0 : v;
+                } catch (_) { return 0; }
+            })(),
+            activeMoles: new Set(),
+            cooldownSlots: new Set(),
+            hideTimeouts: new Map(),
+            timerId: null,
+            spawnerId: null
+        };
+
+        /* ========================================
+           DOM References
+           ======================================== */
+        const $ = (sel) => document.querySelector(sel);
+        const $$ = (sel) => document.querySelectorAll(sel);
+
+        const scene = $('#scene');
+        const grid = $('#grid');
+        const hud = $('#hud');
+        const scoreEl = $('#score');
+        const timerEl = $('#timer');
+        const bestEl = $('#best');
+        const comboDisplay = $('#comboDisplay');
+        const comboCount = $('#comboCount');
+        const startOverlay = $('#startOverlay');
+        const gameOverOverlay = $('#gameOverOverlay');
+        const startBtn = $('#startBtn');
+        const restartBtn = $('#restartBtn');
+        const gameArea = $('#gameArea');
+        const diffSelector = $('#diffSelector');
+
+        /* ========================================
+           Build the 3x3 Grid
+           ======================================== */
+        function buildGrid() {
+            grid.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                const hole = document.createElement('div');
+                hole.className = 'hole';
+                hole.dataset.index = i;
+
+                // Hole top (mole container)
+                const holeTop = document.createElement('div');
+                holeTop.className = 'hole-top';
+
+                // Mole
+                const mole = document.createElement('div');
+                mole.className = 'mole';
+                mole.id = `mole-${i}`;
+                mole.innerHTML = createMoleSVG();
+                holeTop.appendChild(mole);
+
+                // Hole front (dirt mound)
+                const holeFront = document.createElement('div');
+                holeFront.className = 'hole-front';
+                holeFront.innerHTML = createHoleSVG();
+
+                // Hit effect
+                const hitEffect = document.createElement('div');
+                hitEffect.className = 'hit-effect';
+                hitEffect.id = `hit-${i}`;
+
+                // Whack ripple
+                const ripple = document.createElement('div');
+                ripple.className = 'whack-ripple';
+                ripple.id = `ripple-${i}`;
+
+                hole.appendChild(holeTop);
+                hole.appendChild(holeFront);
+                hole.appendChild(hitEffect);
+                hole.appendChild(ripple);
+
+                hole.addEventListener('click', () => handleClick(i));
+                grid.appendChild(hole);
+            }
+        }
+
+        function createMoleSVG() {
+            return `<svg class="mole-body" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                <!-- Body -->
+                <ellipse cx="50" cy="65" rx="38" ry="32" fill="#6D4C41"/>
+                <!-- Face -->
+                <ellipse cx="50" cy="50" rx="30" ry="26" fill="#8D6E63"/>
+                <!-- Ears -->
+                <circle cx="24" cy="35" r="10" fill="#6D4C41"/>
+                <circle cx="24" cy="35" r="6" fill="#A1887F"/>
+                <circle cx="76" cy="35" r="10" fill="#6D4C41"/>
+                <circle cx="76" cy="35" r="6" fill="#A1887F"/>
+                <!-- Eyes -->
+                <ellipse cx="38" cy="45" rx="5" ry="6" fill="#212121"/>
+                <ellipse cx="62" cy="45" rx="5" ry="6" fill="#212121"/>
+                <ellipse cx="39" cy="43" rx="2" ry="2.5" fill="#FFFFFF"/>
+                <ellipse cx="63" cy="43" rx="2" ry="2.5" fill="#FFFFFF"/>
+                <!-- Nose -->
+                <ellipse cx="50" cy="54" rx="5" ry="3.5" fill="#E91E63"/>
+                <!-- Mouth -->
+                <path d="M 44 58 Q 50 64 56 58" stroke="#5D4037" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+                <!-- Cheeks -->
+                <ellipse cx="30" cy="55" rx="6" ry="4" fill="#FFAB91" opacity="0.5"/>
+                <ellipse cx="70" cy="55" rx="6" ry="4" fill="#FFAB91" opacity="0.5"/>
+                <!-- Whiskers -->
+                <line x1="18" y1="50" x2="32" y2="52" stroke="#5D4037" stroke-width="1" opacity="0.6"/>
+                <line x1="18" y1="56" x2="32" y2="56" stroke="#5D4037" stroke-width="1" opacity="0.6"/>
+                <line x1="68" y1="52" x2="82" y2="50" stroke="#5D4037" stroke-width="1" opacity="0.6"/>
+                <line x1="68" y1="56" x2="82" y2="56" stroke="#5D4037" stroke-width="1" opacity="0.6"/>
+            </svg>`;
+        }
+
+        function createHoleSVG() {
+            return `<svg width="100%" height="100%" viewBox="0 0 140 60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                <ellipse cx="70" cy="20" rx="68" ry="18" fill="#3E2723"/>
+                <ellipse cx="70" cy="16" rx="65" ry="16" fill="#8D6E63"/>
+                <ellipse cx="70" cy="12" rx="60" ry="13" fill="#A1887F"/>
+                <ellipse cx="70" cy="30" rx="68" ry="25" fill="#6D4C41"/>
+                <ellipse cx="70" cy="32" rx="64" ry="22" fill="#5D4037"/>
+            </svg>`;
+        }
+
+        /* ========================================
+           Game Logic
+           ======================================== */
+        function startGame() {
+            const config = DIFFICULTY[state.difficulty];
+
+            // Reset state
+            state.score = 0;
+            state.combo = 0;
+            state.maxCombo = 0;
+            state.hits = 0;
+            state.misses = 0;
+            state.totalClicks = 0;
+            state.timeLeft = config.gameDuration;
+            state.isPlaying = true;
+            state.activeMoles.clear();
+
+            // Update UI
+            scoreEl.textContent = '0';
+            timerEl.textContent = state.timeLeft;
+            timerEl.classList.remove('timer-warning');
+            bestEl.textContent = state.bestScore;
+            hud.style.opacity = '1';
+            comboDisplay.classList.remove('show');
+
+            // Hide overlays
+            startOverlay.classList.remove('visible');
+            gameOverOverlay.classList.remove('visible');
+
+            // Set playing cursor
+            gameArea.classList.add('playing');
+
+            // Reset all moles
+            for (let i = 0; i < 9; i++) {
+                const mole = document.getElementById(`mole-${i}`);
+                mole.className = 'mole';
+            }
+
+            // Start timer
+            state.timerId = setInterval(() => {
+                state.timeLeft--;
+                timerEl.textContent = state.timeLeft;
+
+                if (state.timeLeft <= 5) {
+                    timerEl.classList.add('timer-warning');
+                }
+
+                if (state.timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+
+            // Start spawning
+            spawnMole();
+            state.spawnerId = setInterval(spawnMole, config.interval);
+        }
+
+        function endGame() {
+            state.isPlaying = false;
+            clearInterval(state.timerId);
+            clearInterval(state.spawnerId);
+
+            // Clear all active mole timeouts to prevent orphaned timers
+            state.hideTimeouts.forEach((tid) => clearTimeout(tid));
+            state.hideTimeouts.clear();
+            state.activeMoles.clear();
+            state.cooldownSlots.clear();
+
+            gameArea.classList.remove('playing');
+
+            // Hide all moles
+            for (let i = 0; i < 9; i++) {
+                const mole = document.getElementById(`mole-${i}`);
+                mole.className = 'mole hiding';
+            }
+
+            // Update best score (with localStorage safety)
+            if (state.score > state.bestScore) {
+                state.bestScore = state.score;
+                try { localStorage.setItem('whack-best', String(state.bestScore)); } catch (_) {}
+                bestEl.textContent = state.bestScore;
+            }
+
+            // Show results after a short delay
+            setTimeout(() => {
+                const accuracy = state.totalClicks > 0
+                    ? Math.round((state.hits / state.totalClicks) * 100)
+                    : 0;
+
+                $('#finalScore').textContent = state.score;
+                $('#totalHits').textContent = state.hits;
+                $('#maxCombo').textContent = state.maxCombo;
+                $('#accuracy').textContent = `${accuracy}%`;
+
+                // Dynamic title
+                if (state.score >= 50) {
+                    $('#resultTitle').textContent = '太厲害了！';
+                } else if (state.score >= 30) {
+                    $('#resultTitle').textContent = '表現不錯！';
+                } else {
+                    $('#resultTitle').textContent = '時間到！';
+                }
+
+                gameOverOverlay.classList.add('visible');
+            }, 600);
+        }
+
+        function spawnMole() {
+            if (!state.isPlaying) return;
+
+            const config = DIFFICULTY[state.difficulty];
+
+            // Find available holes (exclude active and cooldown slots)
+            const available = [];
+            for (let i = 0; i < 9; i++) {
+                if (!state.activeMoles.has(i) && !state.cooldownSlots.has(i)) {
+                    available.push(i);
+                }
+            }
+
+            if (available.length === 0 || state.activeMoles.size >= config.maxActive) return;
+
+            // Pick random hole
+            const idx = available[Math.floor(Math.random() * available.length)];
+            state.activeMoles.add(idx);
+
+            const mole = document.getElementById(`mole-${idx}`);
+            mole.className = 'mole active';
+
+            // Auto hide after showTime
+            const hideTimeout = setTimeout(() => {
+                if (state.activeMoles.has(idx)) {
+                    hideMole(idx);
+                }
+            }, config.showTime + Math.random() * 400);
+
+            // Store timeout in Map for reliable cleanup
+            state.hideTimeouts.set(idx, hideTimeout);
+        }
+
+        function hideMole(idx) {
+            const mole = document.getElementById(`mole-${idx}`);
+            mole.className = 'mole hiding';
+            state.activeMoles.delete(idx);
+            state.hideTimeouts.delete(idx);
+
+            // If was active and player didn't hit, count as miss for combo
+            if (state.isPlaying) {
+                state.combo = 0;
+                updateComboDisplay();
+            }
+        }
+
+        function handleClick(idx) {
+            if (!state.isPlaying) return;
+
+            state.totalClicks++;
+
+            if (state.activeMoles.has(idx)) {
+                // HIT!
+                state.hits++;
+                state.combo++;
+                if (state.combo > state.maxCombo) {
+                    state.maxCombo = state.combo;
+                }
+
+                // Score: base 10 + combo bonus
+                const points = 10 + Math.min(state.combo - 1, 10) * 2;
+                state.score += points;
+
+                // Update display
+                scoreEl.textContent = state.score;
+                bumpElement(scoreEl);
+
+                // Show hit effect
+                const hitEl = document.getElementById(`hit-${idx}`);
+                hitEl.textContent = `+${points}`;
+                hitEl.className = 'hit-effect show';
+                setTimeout(() => { hitEl.className = 'hit-effect'; }, 600);
+
+                // Show ripple
+                const rippleEl = document.getElementById(`ripple-${idx}`);
+                rippleEl.className = 'whack-ripple show';
+                setTimeout(() => { rippleEl.className = 'whack-ripple'; }, 400);
+
+                // Prevent double-hit: remove immediately from active set
+                state.activeMoles.delete(idx);
+
+                // Clear hide timeout via Map and add cooldown to prevent race condition
+                clearTimeout(state.hideTimeouts.get(idx));
+                state.hideTimeouts.delete(idx);
+
+                // Whack animation
+                const mole = document.getElementById(`mole-${idx}`);
+                mole.className = 'mole whacked';
+
+                // Screen shake
+                scene.classList.add('shake');
+                setTimeout(() => scene.classList.remove('shake'), 300);
+
+                // Cooldown: prevent this slot from being reused until animation finishes
+                state.cooldownSlots.add(idx);
+                setTimeout(() => {
+                    mole.className = 'mole hiding';
+                    state.cooldownSlots.delete(idx);
+                }, 300);
+
+                updateComboDisplay();
+            } else {
+                // MISS
+                state.misses++;
+                state.combo = 0;
+                updateComboDisplay();
+            }
+        }
+
+        function bumpElement(el) {
+            el.classList.add('bump');
+            setTimeout(() => el.classList.remove('bump'), 150);
+        }
+
+        function updateComboDisplay() {
+            if (state.combo >= 3) {
+                comboCount.textContent = `${state.combo}x`;
+                comboDisplay.classList.add('show');
+            } else {
+                comboDisplay.classList.remove('show');
+            }
+        }
+
+        /* ========================================
+           Event Listeners
+           ======================================== */
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', () => {
+            gameOverOverlay.classList.remove('visible');
+            setTimeout(startGame, 300);
+        });
+
+        // Difficulty selector
+        diffSelector.addEventListener('click', (e) => {
+            const btn = e.target.closest('.diff-btn');
+            if (!btn) return;
+
+            $$('.diff-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            state.difficulty = btn.dataset.diff;
+        });
+
+        /* ========================================
+           Init
+           ======================================== */
+        bestEl.textContent = state.bestScore;
+        buildGrid();
+    </script>
+</body>
+</html>
